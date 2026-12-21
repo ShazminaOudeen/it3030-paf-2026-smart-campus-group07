@@ -20,6 +20,21 @@ export default {
           800: "#9a3412",
           900: "#7c2d12",
         },
+        // Neutral charcoal gray scale — replaces Tailwind's blue-tinted gray
+        // so dark mode renders true dark grey/black paired with brand orange
+        gray: {
+          50:  "#fafafa",
+          100: "#f5f5f5",
+          200: "#e5e5e5",
+          300: "#d4d4d4",
+          400: "#a3a3a3",
+          500: "#737373",
+          600: "#525252",
+          700: "#2e2e2e",
+          800: "#1f1f1f",
+          900: "#141414",
+          950: "#0a0a0a",
+        },
         // Semantic surface tokens — use these instead of raw gray
         // Light mode surfaces
         surface: {
@@ -30,9 +45,9 @@ export default {
         },
       },
       fontFamily: {
-        sans:    ["'Sora'", "sans-serif"],
-        display: ["'Cabinet Grotesk'", "'Sora'", "sans-serif"],
-        mono:    ["'JetBrains Mono'", "monospace"],
+        sans:    ["'Inter'", "system-ui", "-apple-system", "BlinkMacSystemFont", "'Segoe UI'", "sans-serif"],
+        display: ["'Inter'", "system-ui", "-apple-system", "BlinkMacSystemFont", "'Segoe UI'", "sans-serif"],
+        mono:    ["ui-monospace", "SFMono-Regular", "Menlo", "Monaco", "Consolas", "monospace"],
       },
       keyframes: {
         "fade-up": {

@@ -29,7 +29,7 @@ export default function TechnicianLayout() {
           ${sidebarCollapsed ? "lg:ml-16" : "lg:ml-64"}
         `}
       >
-        <TechnicianHeader />
+        <TechnicianHeader onMenuClick={() => setSidebarOpen(true)} />
         <main className="flex-1 overflow-y-auto p-6">
           <Outlet />
         </main>

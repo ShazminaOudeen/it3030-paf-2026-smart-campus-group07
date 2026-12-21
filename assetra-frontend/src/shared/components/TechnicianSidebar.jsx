@@ -2,7 +2,7 @@ import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, Ticket, ClipboardList, CheckCircle,
   Layers, LogOut, ChevronDown, ChevronRight, Home,
-  BookOpen, Inbox, User,
+  BookOpen, Inbox, PanelLeftClose, PanelLeftOpen,
 } from "lucide-react";
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
@@ -25,7 +25,6 @@ const MENU = [
       { label: "View Resources", icon: BookOpen, href: "/technician/resources" },
     ],
   },
-  { label: "My Profile", icon: User, href: "/technician/account/profile" },
 ];
 
 function NavItem({ item, collapsed }) {
@@ -35,8 +34,8 @@ function NavItem({ item, collapsed }) {
       className={({ isActive }) =>
         `group flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-150
         ${isActive && item.href !== "/"
-          ? "text-blue-500 dark:text-blue-400 bg-blue-50 dark:bg-blue-500/10"
-          : "text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-white/[0.06] hover:text-gray-800 dark:hover:text-gray-200"
+          ? "text-orange-600 dark:text-orange-400 bg-orange-50 dark:bg-orange-500/10"
+          : "text-gray-600 dark:text-gray-400 hover:bg-surface-muted dark:hover:bg-white/[0.06] hover:text-gray-900 dark:hover:text-gray-200"
         }`}>
       <item.icon size={15} className="shrink-0"/>
       {!collapsed && <span className="truncate flex-1">{item.label}</span>}
@@ -53,13 +52,13 @@ function NavGroup({ group, collapsed }) {
     <div>
       <button onClick={() => !collapsed && setOpen((p) => !p)}
         title={collapsed ? group.label : undefined}
-        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold transition-all duration-150
+        className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-[11px] font-semibold uppercase tracking-wider transition-all duration-150
           ${isGroupActive
-            ? "text-blue-500 dark:text-blue-400"
-            : "text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/[0.06]"
+            ? "text-orange-600 dark:text-orange-400"
+            : "text-gray-500 dark:text-gray-400 hover:bg-surface-muted dark:hover:bg-white/[0.06] hover:text-gray-700 dark:hover:text-gray-200"
           }`}>
-        <group.icon size={17}
-          className={`shrink-0 ${isGroupActive ? "text-blue-500 dark:text-blue-400" : "text-gray-400 dark:text-gray-500"}`}/>
+        <group.icon size={15}
+          className={`shrink-0 ${isGroupActive ? "text-orange-500 dark:text-orange-400" : "text-gray-400 dark:text-gray-500"}`}/>
         {!collapsed && (
           <>
             <span className="flex-1 text-left">{group.label}</span>
@@ -87,25 +86,25 @@ export default function TechnicianSidebar({ open, collapsed, onCollapsedChange }
 
   return (
     <aside className={`fixed top-0 left-0 z-30 h-screen bg-white dark:bg-gray-900
-        border-r border-gray-200 dark:border-white/[0.06] flex flex-col
+        border-r border-surface-border dark:border-white/[0.06] flex flex-col
         transition-all duration-300 ease-in-out
         ${collapsed ? "w-16" : "w-64"}
         ${open ? "translate-x-0" : "-translate-x-full"} lg:translate-x-0`}>
 
-      <div className={`flex items-center px-3 py-4 border-b border-gray-200 dark:border-white/[0.06]
+      <div className={`flex items-center px-3 py-4 border-b border-surface-border dark:border-white/[0.06]
         ${collapsed ? "flex-col gap-3 justify-center" : "justify-between gap-3"}`}>
-        <img src={logo} alt="Assetra" className="h-8 w-8 object-contain shrink-0 rounded-lg"/>
+        <img src={logo} alt="Assetra" className="h-9 w-9 object-contain shrink-0 rounded-xl"/>
         {!collapsed && (
           <div className="flex-1 overflow-hidden">
-            <p className="text-black dark:text-white font-bold text-base leading-tight truncate">Assetra</p>
-            <p className="text-blue-400 text-[10px] font-mono tracking-widest uppercase truncate">Technician Portal</p>
+            <p className="text-gray-900 dark:text-white font-semibold text-base leading-tight truncate">Assetra</p>
+            <p className="text-orange-500 dark:text-orange-400 text-[11px] font-medium tracking-wide uppercase truncate">Technician Portal</p>
           </div>
         )}
         <button onClick={() => onCollapsedChange((p) => !p)}
-          className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-white/[0.08] transition-colors shrink-0">
+          className="p-1.5 rounded-lg hover:bg-surface-muted dark:hover:bg-white/[0.08] transition-colors shrink-0">
           {collapsed
-            ? <ChevronRight size={16} className="text-gray-400"/>
-            : <ChevronDown  size={16} className="text-gray-400 rotate-90"/>
+            ? <PanelLeftOpen  size={16} className="text-gray-400"/>
+            : <PanelLeftClose size={16} className="text-gray-400"/>
           }
         </button>
       </div>
@@ -119,25 +118,25 @@ export default function TechnicianSidebar({ open, collapsed, onCollapsedChange }
         )}
       </nav>
 
-      <div className="px-2 py-3 border-t border-gray-200 dark:border-white/[0.06] space-y-0.5">
+      <div className="px-2 py-3 border-t border-surface-border dark:border-white/[0.06] space-y-0.5">
         <NavLink to="/" end
           className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium
-                     text-gray-500 dark:text-gray-400
-                     hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-all duration-150">
+                     text-gray-600 dark:text-gray-400
+                     hover:bg-surface-muted dark:hover:bg-white/[0.06] transition-all duration-150">
           <Home size={15} className="shrink-0"/>
           {!collapsed && <span className="truncate flex-1">Go to Home</span>}
         </NavLink>
         <button onClick={handleLogout}
           className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium
-                     text-red-400 hover:bg-red-500/10 transition-all duration-150">
+                     text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 transition-all duration-150">
           <LogOut size={15} className="shrink-0"/>
-          {!collapsed && <span className="truncate flex-1">Logout</span>}
+          {!collapsed && <span className="truncate flex-1 text-left">Logout</span>}
         </button>
       </div>
 
       {!collapsed && (
         <div className="px-5 py-3 border-t border-gray-100 dark:border-white/[0.04]">
-          <p className="text-[10px] text-gray-400 dark:text-gray-600 font-mono">v1.0.0 · IT3030 PAF 2026</p>
+          <p className="text-[11px] text-gray-400 dark:text-gray-500">v1.0.0 · IT3030 PAF 2026</p>
         </div>
       )}
     </aside>
