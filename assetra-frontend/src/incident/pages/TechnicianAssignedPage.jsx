@@ -1,9 +1,8 @@
 import { useEffect, useState, useMemo, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { createPortal } from "react-dom";
 import {
   Search,
   X,
-  ExternalLink,
   Clock,
   Phone,
   User,
@@ -83,7 +82,6 @@ function getInitials(name, fallback = "U") {
 
 export default function TechnicianAssignedPage() {
   const { user } = useAuth();
-  const navigate = useNavigate();
 
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -633,21 +631,22 @@ export default function TechnicianAssignedPage() {
       </div>
 
       {/* ── Slide-Over Ticket Details & Resolution Drawer ── */}
-      {selectedTicket && (
-        <div
-          className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[1px]"
-          onClick={closeDrawer}
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Ticket ${formatShortId(selectedTicket.id)} details`}
-        >
+      {selectedTicket &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[1px]"
+            onClick={closeDrawer}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Ticket ${formatShortId(selectedTicket.id)} details`}
+          >
           <aside
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-lg h-full bg-white dark:bg-gray-900 border-l border-surface-border dark:border-white/[0.08]
                        shadow-2xl flex flex-col animate-slide-in-right"
           >
             {/* Drawer Header */}
-            <div className="px-5 py-3.5 border-b border-surface-border dark:border-white/[0.08] flex items-center justify-between gap-2 shrink-0">
+            <div className="px-5 py-3.5 border-b border-surface-border dark:border-white/[0.08] bg-white dark:bg-gray-900 flex items-start justify-between gap-3 shrink-0">
               <div className="flex items-center gap-2 min-w-0 flex-wrap">
                 <span className="text-sm font-bold text-gray-900 dark:text-white tabular-nums">
                   {formatShortId(selectedTicket.id)}
@@ -694,28 +693,19 @@ export default function TechnicianAssignedPage() {
                 </span>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() =>
-                    navigate(`/technician/tickets/${selectedTicket.id}`)
-                  }
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-surface-border dark:border-white/[0.1]
-                             text-xs font-medium text-gray-600 dark:text-gray-300
-                             hover:border-orange-300 hover:text-orange-600 dark:hover:border-orange-500/40 dark:hover:text-orange-400 transition-colors"
-                >
-                  <span>Expand</span>
-                  <ExternalLink size={12} />
-                </button>
-                <button
-                  type="button"
-                  onClick={closeDrawer}
-                  aria-label="Close ticket drawer"
-                  className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-surface-muted dark:hover:bg-white/[0.08] transition-colors"
-                >
-                  <X size={16} />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={closeDrawer}
+                title="Close (Esc)"
+                aria-label="Close ticket drawer"
+                className="p-1.5 rounded-lg border border-surface-border dark:border-white/[0.12]
+                           bg-surface-subtle dark:bg-gray-800 text-gray-700 dark:text-gray-200
+                           hover:bg-red-50 hover:text-red-600 hover:border-red-200
+                           dark:hover:bg-red-500/15 dark:hover:text-red-400 dark:hover:border-red-500/30
+                           transition-colors shrink-0"
+              >
+                <X size={18} />
+              </button>
             </div>
 
             {/* Drawer Scrollable Body */}
@@ -1063,8 +1053,9 @@ export default function TechnicianAssignedPage() {
               </div>
             </div>
           </aside>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </div>
   );
 }
