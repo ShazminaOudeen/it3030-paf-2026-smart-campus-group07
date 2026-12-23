@@ -1,38 +1,103 @@
-// src/shared/pages/ProfilePage.jsx
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useLocation } from "react-router-dom";
 import {
-  User, Mail, Phone, Shield, Check, Calendar,
-  Pencil, X, Save, Sparkles, Award, Clock,
-  ShieldCheck, BadgeCheck,
+  Check,
+  ShieldCheck,
+  Loader2,
+  AlertCircle,
+  Lock,
+  Camera,
+  Trash2,
 } from "lucide-react";
 
-/* ─── Per-role accent ─── */
-function useRoleAccent() {
+function compressImageToDataUrl(file, maxSize = 320, quality = 0.85) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read image file."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Invalid image file."));
+      img.onload = () => {
+        const size = Math.min(img.width, img.height);
+        const sx = (img.width - size) / 2;
+        const sy = (img.height - size) / 2;
+        const outSize = Math.min(size, maxSize);
+
+        const canvas = document.createElement("canvas");
+        canvas.width = outSize;
+        canvas.height = outSize;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, sx, sy, size, size, 0, 0, outSize, outSize);
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+const getPrefKey = (userId) => `assetra-notif-prefs-${userId ?? "guest"}`;
+
+function loadPrefs(userId) {
+  try {
+    const saved = localStorage.getItem(getPrefKey(userId));
+    return saved
+      ? { BOOKING: true, TICKET: true, COMMENT: true, ...JSON.parse(saved) }
+      : { BOOKING: true, TICKET: true, COMMENT: true };
+  } catch {
+    return { BOOKING: true, TICKET: true, COMMENT: true };
+  }
+}
+
+function getInitials(name, fallback = "U") {
+  if (!name) return fallback;
+  const parts = String(name).trim().split(/\s+/);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  return parts[0].slice(0, 2).toUpperCase();
+}
+
+function formatAccountId(id, prefix) {
+  if (!id) return `${prefix}-0000`;
+  return `${prefix}-${String(id).replace(/-/g, "").toUpperCase().slice(0, 4)}`;
+}
+
+/* ─── Per-role metadata ─── */
+function useRoleMeta() {
   const { pathname } = useLocation();
-  if (pathname.startsWith("/admin"))
+  if (pathname.startsWith("/admin")) {
     return {
-      glow: "rgba(249,115,22,0.15)", dot: "#f97316",
-      tag: "Administrator", portal: "Admin Portal",
+      tag: "ADMINISTRATOR",
+      portal: "Admin Portal",
+      prefix: "ADM",
+      isTechnician: false,
     };
-  if (pathname.startsWith("/technician"))
+  }
+  if (pathname.startsWith("/technician")) {
     return {
-      glow: "rgba(59,130,246,0.15)", dot: "#3b82f6",
-      tag: "Technician", portal: "Technician Portal",
+      tag: "TECHNICIAN",
+      portal: "Technician Portal",
+      prefix: "TECH",
+      isTechnician: true,
     };
+  }
   return {
-    glow: "rgba(245,158,11,0.12)", dot: "#f59e0b",
-    tag: "Campus User", portal: "User Portal",
+    tag: "CAMPUS USER",
+    portal: "User Portal",
+    prefix: "USER",
+    isTechnician: false,
   };
 }
 
-/* ─── Validation ─── */
+/* ─── Existing Validation ─── */
 function validateField(name, value) {
   if (name === "name") {
     if (!value.trim()) return "Full name is required";
     if (/[0-9]/.test(value)) return "Name cannot contain numbers";
-    if (/[^a-zA-Z\s\-']/.test(value)) return "Name cannot contain special characters";
+    if (/[^a-zA-Z\s\-']/.test(value))
+      return "Name cannot contain special characters";
     if (value.trim().length < 2) return "Name must be at least 2 characters";
   }
   if (name === "phone") {
@@ -45,120 +110,151 @@ function validateField(name, value) {
   return "";
 }
 
-/* ─── Field component ─── */
-function Field({ label, value, name, type = "text", editing, onChange, icon: Icon, locked, error }) {
+function Toggle({ checked, onChange, label }) {
   return (
-    <div className="flex flex-col gap-1.5 group transition-all duration-200">
-      <label className="flex items-center gap-1.5 text-[10px] font-semibold tracking-widest uppercase
-        text-gray-400 dark:text-gray-500 transition-colors">
-        <Icon size={10} />
-        {label}
-        {locked && editing && (
-          <span className="ml-auto text-[9px] normal-case tracking-normal font-normal text-gray-400 dark:text-gray-600">
-            locked
-          </span>
-        )}
-      </label>
-
-      {editing && !locked ? (
-        <>
-          <input
-            type={type} name={name} value={value} onChange={onChange}
-            className={`w-full rounded-xl px-4 py-2.5 text-sm text-gray-900 dark:text-white
-              bg-gray-50 dark:bg-white/[0.05] border outline-none transition-all duration-200
-              placeholder-gray-400 focus:scale-[1.01] focus:shadow-lg
-              ${error
-                ? "border-red-400 dark:border-red-500/60 focus:ring-2 focus:ring-red-200 dark:focus:ring-red-500/20"
-                : "border-gray-200 dark:border-white/[0.10] focus:border-gray-400 dark:focus:border-white/30 focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/5"
-              }`}
-          />
-          {error && (
-            <p className="text-xs text-red-500 dark:text-red-400 flex items-center gap-1 mt-0.5">
-              <svg className="w-3 h-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z"/>
-              </svg>
-              {error}
-            </p>
-          )}
-        </>
-      ) : (
-        <div className="px-4 py-2.5 rounded-xl text-sm text-gray-700 dark:text-gray-300
-          bg-gray-50/80 dark:bg-white/[0.03] border border-gray-100 dark:border-white/[0.05]
-          min-h-[42px] flex items-center transition-all duration-200
-          group-hover:border-gray-200 dark:group-hover:border-white/[0.1]">
-          {value || <span className="text-gray-300 dark:text-gray-600 italic text-xs">Not provided</span>}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/* ─── Stat pill ─── */
-function Stat({ label, value, icon: Icon }) {
-  return (
-    <div className="flex flex-col gap-0.5 px-4 py-3 rounded-2xl
-      bg-gradient-to-br from-gray-50 to-white dark:from-white/[0.03] dark:to-white/[0.01]
-      border border-gray-100 dark:border-white/[0.05]
-      hover:border-gray-200 dark:hover:border-white/[0.1]
-      hover:shadow-md hover:scale-[1.02]
-      transition-all duration-300 cursor-default group">
-      <div className="flex items-center justify-between">
-        <span className="text-[10px] font-semibold tracking-widest uppercase text-gray-400 dark:text-gray-500">
-          {label}
-        </span>
-        {Icon && <Icon size={12} className="text-gray-300 dark:text-gray-600 group-hover:scale-110 transition-transform"/>}
-      </div>
-      <span className="text-sm font-semibold text-gray-800 dark:text-gray-200 mt-1">{value}</span>
-    </div>
-  );
-}
-
-/* ─── Animated background ─── */
-function AnimatedBackground({ accent }) {
-  return (
-    <div className="absolute inset-0 overflow-hidden rounded-3xl pointer-events-none">
-      <div className="absolute inset-0" style={{
-        background: `radial-gradient(circle at 70% 30%, ${accent.glow} 0%, transparent 70%)`,
-      }}/>
-      <div className="absolute inset-0" style={{
-        backgroundImage: `radial-gradient(circle at 2px 2px, ${accent.glow} 0.5px, transparent 0.5px)`,
-        backgroundSize: "24px 24px",
-      }}/>
-    </div>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-orange-500/30 ${
+        checked
+          ? "bg-orange-500"
+          : "bg-gray-200 dark:bg-gray-700"
+      }`}
+    >
+      <span
+        className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
+          checked ? "translate-x-[22px]" : "translate-x-0.5"
+        }`}
+      />
+    </button>
   );
 }
 
 export default function ProfilePage() {
   const { user, token, login } = useAuth();
-  const accent = useRoleAccent();
+  const roleMeta = useRoleMeta();
 
-  const [editing, setEditing] = useState(false);
-  const [saving,  setSaving]  = useState(false);
-  const [saved,   setSaved]   = useState(false);
-  const [form,    setForm]    = useState({ name: "", phone: "", email: "" });
-  const [errors,  setErrors]  = useState({});
+  const [form, setForm] = useState({
+    name: user?.name ?? "",
+    phone: user?.phone ?? "",
+    email: user?.email ?? "",
+    pictureUrl: user?.pictureUrl ?? user?.picture ?? "",
+  });
+  const [prefs, setPrefs] = useState(() => loadPrefs(user?.id));
+  const [errors, setErrors] = useState({});
+  const [photoError, setPhotoError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const fileInputRef = useRef(null);
 
   useEffect(() => {
-    if (user) setForm({ name: user.name ?? "", phone: user.phone ?? "", email: user.email ?? "" });
+    if (user) {
+      setForm({
+        name: user.name ?? "",
+        phone: user.phone ?? "",
+        email: user.email ?? "",
+        pictureUrl: user.pictureUrl ?? user.picture ?? "",
+      });
+      setPrefs(loadPrefs(user.id));
+    }
   }, [user]);
+
+  const prefItems = useMemo(
+    () =>
+      roleMeta.isTechnician
+        ? [
+            {
+              key: "TICKET",
+              title: "New ticket assigned",
+              desc: "Alert immediately when a ticket is assigned or escalated to your queue.",
+            },
+            {
+              key: "COMMENT",
+              title: "New comment",
+              desc: "Notify when a reporter or technician replies on your active tickets.",
+            },
+            {
+              key: "BOOKING",
+              title: "Status & system updates",
+              desc: "Receive updates when watched tickets or portal items change status.",
+            },
+          ]
+        : [
+            {
+              key: "TICKET",
+              title: "Ticket updates",
+              desc: "Alert when status changes on your maintenance tickets.",
+            },
+            {
+              key: "COMMENT",
+              title: "New comment",
+              desc: "Notify when a technician or reporter replies on your tickets.",
+            },
+            {
+              key: "BOOKING",
+              title: "Booking notifications",
+              desc: "Receive approval and rejection updates for your bookings.",
+            },
+          ],
+    [roleMeta.isTechnician]
+  );
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setForm(f => ({ ...f, [name]: value }));
-    setErrors(prev => ({ ...prev, [name]: validateField(name, value) }));
+    setForm((prev) => ({ ...prev, [name]: value }));
+    setErrors((prev) => ({ ...prev, [name]: validateField(name, value) }));
+    setSaved(false);
+  };
+
+  const handlePrefToggle = (key, value) => {
+    setPrefs((prev) => ({ ...prev, [key]: value }));
+    setSaved(false);
+  };
+
+  const handlePhotoSelect = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      setPhotoError("Please select a valid image file (PNG, JPG, or WebP).");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setPhotoError("Image must be smaller than 5 MB.");
+      return;
+    }
+
+    setPhotoError("");
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      setForm((prev) => ({ ...prev, pictureUrl: dataUrl }));
+      setSaved(false);
+    } catch {
+      setPhotoError("Could not process this image. Please try another file.");
+    }
+  };
+
+  const handleRemovePhoto = () => {
+    setPhotoError("");
+    setForm((prev) => ({ ...prev, pictureUrl: "" }));
+    setSaved(false);
   };
 
   const validateAll = () => {
-    const e = {};
-    ["name", "phone"].forEach(field => {
+    const nextErrors = {};
+    ["name", "phone"].forEach((field) => {
       const msg = validateField(field, form[field]);
-      if (msg) e[field] = msg;
+      if (msg) nextErrors[field] = msg;
     });
-    return e;
+    return nextErrors;
   };
 
-  /* ✅ FIXED handleSave — correctly updates DB, localStorage, and AuthContext */
-  const handleSave = async () => {
+  const handleSave = async (e) => {
+    e?.preventDefault();
     const validationErrors = validateAll();
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
@@ -167,290 +263,368 @@ export default function ProfilePage() {
 
     setSaving(true);
     try {
-      const API = import.meta.env.VITE_API_BASE_URL;
+      const API =
+        import.meta.env.VITE_API_BASE_URL || "http://localhost:8082/api";
       const res = await fetch(`${API}/users/${user.id}`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ name: form.name, phone: form.phone }),
+        body: JSON.stringify({
+          name: form.name,
+          phone: form.phone,
+          pictureUrl: form.pictureUrl || "",
+        }),
       });
 
-      // Build updated user — use DB response if available, fall back to form values
       const updatedUser = { ...user };
       if (res.ok) {
         const data = await res.json();
-        updatedUser.name  = data.name  || form.name;
+        updatedUser.name = data.name || form.name;
         updatedUser.phone = data.phone || form.phone;
+        const savedPic =
+          data.pictureUrl !== undefined ? data.pictureUrl : form.pictureUrl;
+        updatedUser.pictureUrl = savedPic || null;
+        updatedUser.picture = savedPic || null;
       } else {
-        updatedUser.name  = form.name;
+        updatedUser.name = form.name;
         updatedUser.phone = form.phone;
+        updatedUser.pictureUrl = form.pictureUrl || null;
+        updatedUser.picture = form.pictureUrl || null;
       }
 
-      // ✅ Persist to localStorage so it survives logout/login
+      // Persist profile and notification preferences
       localStorage.setItem("user", JSON.stringify(updatedUser));
-
-      // ✅ Update AuthContext state correctly
+      localStorage.setItem(getPrefKey(user.id), JSON.stringify(prefs));
+      window.dispatchEvent(new Event("assetra-notifications-updated"));
       login(token, updatedUser);
-
     } catch {
-      // Network error — still update locally
-      const updatedUser = { ...user, name: form.name, phone: form.phone };
+      const updatedUser = {
+        ...user,
+        name: form.name,
+        phone: form.phone,
+        pictureUrl: form.pictureUrl || null,
+        picture: form.pictureUrl || null,
+      };
       localStorage.setItem("user", JSON.stringify(updatedUser));
+      localStorage.setItem(getPrefKey(user?.id), JSON.stringify(prefs));
+      window.dispatchEvent(new Event("assetra-notifications-updated"));
       login(token, updatedUser);
     } finally {
       setSaving(false);
-      setEditing(false);
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
     }
   };
 
-  const handleCancel = () => {
-    setForm({ name: user?.name ?? "", phone: user?.phone ?? "", email: user?.email ?? "" });
-    setErrors({});
-    setEditing(false);
-  };
-
-  const initial      = (user?.name?.[0] ?? "U").toUpperCase();
-  const memberSince  = user?.createdAt
-    ? new Date(user.createdAt).toLocaleDateString("en-US", { month: "short", year: "numeric" })
+  const initials = getInitials(user?.name, "U");
+  const memberSince = user?.createdAt
+    ? new Date(user.createdAt).toLocaleDateString("en-US", {
+        month: "short",
+        year: "numeric",
+      })
     : "2026";
+  const accountId = formatAccountId(user?.id, roleMeta.prefix);
+  const isGoogleUser =
+    String(user?.provider || "").toUpperCase() === "GOOGLE";
+  const currentAvatar = form.pictureUrl || null;
 
   return (
-    <>
-      <style>{`
-        @keyframes glowPulse {
-          0%, 100% { opacity: 0.4; transform: scale(1); }
-          50%       { opacity: 0.8; transform: scale(1.05); }
-        }
-        @keyframes fadeSlideUp {
-          from { opacity: 0; transform: translateY(30px); }
-          to   { opacity: 1; transform: translateY(0); }
-        }
-        @keyframes fadeSlideRight {
-          from { opacity: 0; transform: translateX(-20px); }
-          to   { opacity: 1; transform: translateX(0); }
-        }
-        @keyframes badgePulse {
-          0%, 100% { opacity: 0.6; transform: scale(1); }
-          50%       { opacity: 1;   transform: scale(1.05); }
-        }
-
-        .profile-card {
-          animation: fadeSlideUp 0.6s cubic-bezier(0.4,0,0.2,1) both;
-        }
-        .profile-card:nth-child(1) { animation-delay: 0s; }
-        .profile-card:nth-child(2) { animation-delay: 0.1s; }
-        .profile-card:nth-child(3) { animation-delay: 0.2s; }
-        .profile-card:nth-child(4) { animation-delay: 0.3s; }
-
-        .animate-fade-slide-right {
-          animation: fadeSlideRight 0.5s cubic-bezier(0.4,0,0.2,1) both;
-        }
-        .animate-badge-pulse {
-          animation: badgePulse 2s ease-in-out infinite;
-        }
-      `}</style>
-
-      <div className="max-w-2xl mx-auto space-y-4 pb-12 px-4 sm:px-6">
-
-        {/* ── Hero card ── */}
-        <div className="profile-card relative rounded-3xl overflow-hidden
-          bg-white dark:bg-gray-900/95
-          border border-gray-100 dark:border-white/[0.07]
-          shadow-xl hover:shadow-2xl transition-all duration-500">
-
-          <AnimatedBackground accent={accent} />
-
-          {/* Ambient glows */}
-          <div className="absolute -top-16 -left-16 w-64 h-64 rounded-full pointer-events-none"
-            style={{ background: `radial-gradient(circle, ${accent.glow} 0%, transparent 70%)`,
-              animation: "glowPulse 5s ease-in-out infinite" }}/>
-          <div className="absolute -bottom-16 -right-16 w-48 h-48 rounded-full pointer-events-none"
-            style={{ background: `radial-gradient(circle, ${accent.glow} 0%, transparent 70%)`,
-              animation: "glowPulse 7s ease-in-out infinite reverse" }}/>
-
-          <div className="relative p-6 sm:p-8">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
-
-              {/* Avatar */}
-              <div className="relative flex-shrink-0 group">
-                {user?.pictureUrl ? (
-                  <img src={user.pictureUrl} alt={user.name}
-                    className="w-20 h-20 rounded-2xl object-cover border-2 border-white dark:border-gray-700 shadow-lg
-                      group-hover:scale-105 transition-transform duration-300"/>
-                ) : (
-                  <div className="w-20 h-20 rounded-2xl flex items-center justify-center
-                    bg-gradient-to-br from-gray-100 to-gray-200 dark:from-white/[0.08] dark:to-white/[0.02]
-                    border border-gray-200 dark:border-white/10 shadow-lg
-                    group-hover:scale-105 transition-transform duration-300">
-                    <span className="text-3xl font-bold text-gray-500 dark:text-gray-300">{initial}</span>
-                  </div>
-                )}
-                <div className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full border-2
-                  border-white dark:border-gray-900 animate-badge-pulse"
-                  style={{ background: accent.dot }}/>
-              </div>
-
-              {/* Name + meta */}
-              <div className="flex-1 min-w-0">
-                <div className="flex flex-wrap items-center gap-2 mb-1">
-                  <h1 className="text-xl font-bold text-gray-900 dark:text-white font-display truncate animate-fade-slide-right">
-                    {user?.name ?? "—"}
-                  </h1>
-                  <span className="text-[10px] font-semibold tracking-widest uppercase px-2.5 py-0.5 rounded-full
-                    bg-gradient-to-r from-gray-100 to-gray-50 dark:from-white/[0.08] dark:to-white/[0.04]
-                    text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-white/[0.08]
-                    flex items-center gap-1">
-                    <Sparkles size={8} className="text-orange-500"/>
-                    {accent.tag}
-                  </span>
-                </div>
-                <p className="text-sm text-gray-500 dark:text-gray-400 truncate flex items-center gap-1">
-                  <Mail size={12} className="text-gray-400"/> {user?.email}
-                </p>
-                <p className="text-[11px] text-gray-400 dark:text-gray-500 font-mono mt-0.5 flex items-center gap-1">
-                  <Clock size={10}/> {accent.portal} · Member since {memberSince}
-                </p>
-              </div>
-
-              {/* Action buttons */}
-              <div className="flex items-center gap-2 self-start sm:self-center">
-                {saved && (
-                  <span className="flex items-center gap-1 text-xs text-green-500 font-semibold animate-fade-slide-right">
-                    <Check size={12}/> Saved!
-                  </span>
-                )}
-                {editing ? (
-                  <>
-                    <button onClick={handleCancel}
-                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold
-                        text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-white/[0.06]
-                        hover:bg-gray-200 dark:hover:bg-white/10 border border-gray-200 dark:border-white/[0.08]
-                        hover:scale-105 transition-all duration-200">
-                      <X size={12}/> Cancel
-                    </button>
-                    <button onClick={handleSave} disabled={saving}
-                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold
-                        text-white bg-gradient-to-r from-gray-800 to-gray-900
-                        dark:from-white/90 dark:to-white/80 dark:text-gray-900
-                        hover:from-gray-700 hover:to-gray-800
-                        shadow-lg hover:shadow-xl transition-all duration-200
-                        disabled:opacity-50 hover:scale-105">
-                      {saving
-                        ? <><svg className="animate-spin w-3 h-3" fill="none" viewBox="0 0 24 24">
-                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
-                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
-                          </svg> Saving…</>
-                        : <><Save size={12}/> Save Changes</>
-                      }
-                    </button>
-                  </>
-                ) : (
-                  <button onClick={() => setEditing(true)}
-                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold
-                      text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-white/[0.06]
-                      hover:bg-gray-200 dark:hover:bg-white/10 border border-gray-200 dark:border-white/[0.08]
-                      hover:scale-105 transition-all duration-200 group">
-                    <Pencil size={12} className="group-hover:rotate-12 transition-transform"/> Edit Profile
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* ── Stats row ── */}
-        <div className="grid grid-cols-3 gap-3">
-          <Stat label="Role"   value={accent.tag}    icon={Award}     />
-          <Stat label="Since"  value={memberSince}   icon={Calendar}  />
-          <Stat label="Status" value="Active"        icon={BadgeCheck}/>
-        </div>
-
-        {/* ── Personal info ── */}
-        <div className="profile-card rounded-3xl bg-white dark:bg-gray-900/95
-          border border-gray-100 dark:border-white/[0.07]
-          shadow-lg hover:shadow-xl transition-all duration-300 p-6 sm:p-8 space-y-4">
-
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-gray-700 dark:text-gray-300 font-display flex items-center gap-2">
-              <User size={14} className="text-orange-500"/>
-              Personal Information
-            </h2>
-            {editing && (
-              <p className="text-xs text-gray-400 dark:text-gray-500 flex items-center gap-1">
-                <ShieldCheck size={10}/> Email cannot be changed
-              </p>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field
-              label="Full Name" name="name" value={form.name} type="text"
-              editing={editing} onChange={handleChange} icon={User} error={errors.name}/>
-            <Field
-              label="Email Address" name="email" value={form.email} type="email"
-              editing={editing} onChange={handleChange} icon={Mail} locked error={errors.email}/>
-            <Field
-              label="Contact Number" name="phone" value={form.phone} type="tel"
-              editing={editing} onChange={handleChange} icon={Phone} error={errors.phone}/>
-            <Field
-              label="Role" name="role" value={accent.tag} type="text"
-              editing={false} onChange={() => {}} icon={Shield} locked/>
-          </div>
-
-          {editing && (
-            <div className="mt-2 p-3 rounded-xl
-              bg-gradient-to-r from-gray-50 to-gray-100 dark:from-white/[0.03] dark:to-white/[0.01]
-              border border-gray-100 dark:border-white/[0.05]">
-              <p className="text-xs text-gray-400 dark:text-gray-500 space-y-1">
-                <span className="block">• Name: letters and spaces only, no numbers or special characters</span>
-                <span className="block">• Phone: must start with 07 and be exactly 10 digits (e.g. 0771234567)</span>
-              </p>
-            </div>
-          )}
-        </div>
-
-        {/* ── Account details ── */}
-        <div className="profile-card rounded-3xl bg-white dark:bg-gray-900/95
-          border border-gray-100 dark:border-white/[0.07]
-          shadow-lg hover:shadow-xl transition-all duration-300 p-6 sm:p-8">
-
-          <h2 className="text-sm font-bold text-gray-700 dark:text-gray-300 font-display mb-4 flex items-center gap-2">
-            <ShieldCheck size={14} className="text-orange-500"/>
-            Account Details
-          </h2>
-
-          <div className="space-y-0">
-            {[
-              { label: "Member Since",  value: memberSince,         icon: Calendar   },
-              { label: "Account Status",value: "Active & Verified", icon: BadgeCheck },
-              { label: "Portal Access", value: accent.portal,       icon: ShieldCheck},
-            ].map(({ label, value, icon: Icon }, i, arr) => (
-              <div key={label}
-                className={`flex items-center justify-between py-3 group
-                  hover:bg-gray-50 dark:hover:bg-white/[0.02] transition-colors duration-200
-                  px-2 -mx-2 rounded-lg
-                  ${i < arr.length - 1 ? "border-b border-gray-50 dark:border-white/[0.04]" : ""}`}>
-                <span className="text-sm text-gray-500 dark:text-gray-400 flex items-center gap-2">
-                  <Icon size={12} className="text-gray-400 dark:text-gray-500 group-hover:text-orange-500 transition-colors"/>
-                  {label}
-                </span>
-                <span className="text-sm font-medium text-gray-700 dark:text-gray-300 flex items-center gap-1">
-                  {value}
-                  {label === "Account Status" && <Check size={12} className="text-green-500"/>}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <p className="text-center text-[10px] text-gray-300 dark:text-gray-700 font-mono pt-2">
-          Assetra v1.0.0 · IT3030 PAF 2026
+    <div className="max-w-5xl mx-auto space-y-6 animate-fade-in pb-8">
+      {/* ── Page Header ── */}
+      <div>
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white tracking-tight">
+          My Profile
+        </h1>
+        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+          Review your account credentials, update contact details, and configure
+          alert preferences.
         </p>
       </div>
-    </>
+
+      {/* ── 2-Column Layout ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* ── Left Column: Profile Summary Card ── */}
+        <aside className="lg:col-span-4 bg-white dark:bg-gray-900 border border-surface-border dark:border-white/[0.08] rounded-2xl shadow-sm p-6">
+          <div className="flex flex-col items-center text-center pb-6 border-b border-surface-border dark:border-white/[0.08]">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handlePhotoSelect}
+              className="hidden"
+            />
+
+            <div className="relative group">
+              {currentAvatar ? (
+                <img
+                  src={currentAvatar}
+                  alt={user?.name || "User"}
+                  className="w-24 h-24 rounded-full object-cover ring-4 ring-orange-50 dark:ring-orange-500/15"
+                />
+              ) : (
+                <div className="w-24 h-24 rounded-full bg-orange-50 dark:bg-orange-500/15 border border-orange-100 dark:border-orange-500/20 flex items-center justify-center">
+                  <span className="text-2xl font-bold text-orange-600 dark:text-orange-400">
+                    {initials}
+                  </span>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                title="Upload profile picture"
+                aria-label="Upload profile picture"
+                className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-orange-500 hover:bg-orange-600 text-white border-2 border-white dark:border-gray-900 shadow-md flex items-center justify-center transition-colors"
+              >
+                <Camera size={14} />
+              </button>
+            </div>
+
+            <div className="mt-3 flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="text-xs font-semibold text-orange-600 dark:text-orange-400 hover:underline"
+              >
+                {currentAvatar ? "Change photo" : "Add photo"}
+              </button>
+              {currentAvatar && (
+                <button
+                  type="button"
+                  onClick={handleRemovePhoto}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-gray-500 dark:text-gray-400 hover:text-red-500 dark:hover:text-red-400 transition-colors"
+                >
+                  <Trash2 size={11} />
+                  Remove
+                </button>
+              )}
+            </div>
+
+            {photoError && (
+              <p className="mt-2 text-xs text-red-500 dark:text-red-400 flex items-center gap-1">
+                <AlertCircle size={12} className="shrink-0" />
+                <span>{photoError}</span>
+              </p>
+            )}
+
+            <h2 className="text-lg font-bold text-gray-900 dark:text-white mt-3 truncate max-w-full">
+              {user?.name || "—"}
+            </h2>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 truncate max-w-full">
+              {user?.email || "—"}
+            </p>
+            <span className="mt-3 inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold tracking-wider uppercase bg-orange-50 text-orange-600 border border-orange-200/70 dark:bg-orange-500/15 dark:text-orange-400 dark:border-orange-500/25">
+              {roleMeta.tag}
+            </span>
+          </div>
+
+          <dl className="py-5 space-y-4">
+            <div>
+              <dt className="text-[11px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+                Portal Access
+              </dt>
+              <dd className="text-sm font-medium text-gray-800 dark:text-gray-200 mt-0.5">
+                {roleMeta.portal}
+              </dd>
+            </div>
+
+            <div>
+              <dt className="text-[11px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+                Member Since
+              </dt>
+              <dd className="text-sm font-medium text-gray-800 dark:text-gray-200 mt-0.5">
+                {memberSince}
+              </dd>
+            </div>
+
+            <div>
+              <dt className="text-[11px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+                Account ID
+              </dt>
+              <dd className="text-sm font-medium text-gray-800 dark:text-gray-200 mt-0.5 tabular-nums">
+                {accountId}
+              </dd>
+            </div>
+          </dl>
+
+          {/* Verified status badge */}
+          <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-surface-subtle dark:bg-white/[0.04] border border-surface-border dark:border-white/[0.08]">
+            <span className="flex items-center gap-2 text-xs font-medium text-gray-700 dark:text-gray-300 min-w-0 truncate">
+              <ShieldCheck size={14} className="text-emerald-500 shrink-0" />
+              <span className="truncate">
+                {isGoogleUser ? "Signed in with Google" : "Active Account"}
+              </span>
+            </span>
+            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/25 shrink-0">
+              Verified
+            </span>
+          </div>
+        </aside>
+
+        {/* ── Right Column: Contact Details & Notification Preferences ── */}
+        <form
+          onSubmit={handleSave}
+          className="lg:col-span-8 bg-white dark:bg-gray-900 border border-surface-border dark:border-white/[0.08] rounded-2xl shadow-sm divide-y divide-surface-border dark:divide-white/[0.08]"
+        >
+          {/* Section 1: Contact Details */}
+          <div className="p-6 space-y-5">
+            <div>
+              <h2 className="text-base font-bold text-gray-900 dark:text-white">
+                Contact Details
+              </h2>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                Used by dispatchers and reporters for account identification and
+                urgent escalations.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* Full Name */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="profile-name"
+                  className="block text-xs font-semibold text-gray-700 dark:text-gray-300"
+                >
+                  Full Name
+                </label>
+                <input
+                  id="profile-name"
+                  type="text"
+                  name="name"
+                  value={form.name}
+                  onChange={handleChange}
+                  placeholder="Enter your full name"
+                  className={`w-full px-3.5 py-2.5 rounded-lg border text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800/70 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none transition-colors ${
+                    errors.name
+                      ? "border-red-400 dark:border-red-500/60 focus:ring-2 focus:ring-red-500/20"
+                      : "border-surface-border dark:border-white/[0.1] focus:border-orange-400 dark:focus:border-orange-500/50 focus:ring-2 focus:ring-orange-500/15"
+                  }`}
+                />
+                {errors.name && (
+                  <p className="text-xs text-red-500 dark:text-red-400 flex items-center gap-1">
+                    <AlertCircle size={12} className="shrink-0" />
+                    <span>{errors.name}</span>
+                  </p>
+                )}
+              </div>
+
+              {/* Preferred Phone Number */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="profile-phone"
+                  className="block text-xs font-semibold text-gray-700 dark:text-gray-300"
+                >
+                  Preferred Phone Number
+                </label>
+                <input
+                  id="profile-phone"
+                  type="tel"
+                  name="phone"
+                  value={form.phone}
+                  onChange={handleChange}
+                  placeholder="0771234567"
+                  className={`w-full px-3.5 py-2.5 rounded-lg border text-sm text-gray-900 dark:text-white bg-white dark:bg-gray-800/70 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none transition-colors tabular-nums ${
+                    errors.phone
+                      ? "border-red-400 dark:border-red-500/60 focus:ring-2 focus:ring-red-500/20"
+                      : "border-surface-border dark:border-white/[0.1] focus:border-orange-400 dark:focus:border-orange-500/50 focus:ring-2 focus:ring-orange-500/15"
+                  }`}
+                />
+                {errors.phone && (
+                  <p className="text-xs text-red-500 dark:text-red-400 flex items-center gap-1">
+                    <AlertCircle size={12} className="shrink-0" />
+                    <span>{errors.phone}</span>
+                  </p>
+                )}
+              </div>
+
+              {/* Email Address (Locked) */}
+              <div className="sm:col-span-2 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="profile-email"
+                    className="block text-xs font-semibold text-gray-700 dark:text-gray-300"
+                  >
+                    Email Address
+                  </label>
+                  <span className="inline-flex items-center gap-1 text-[11px] text-gray-400 dark:text-gray-500">
+                    <Lock size={11} />
+                    Cannot be changed
+                  </span>
+                </div>
+                <input
+                  id="profile-email"
+                  type="email"
+                  value={form.email}
+                  disabled
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-surface-border dark:border-white/[0.06] text-sm text-gray-500 dark:text-gray-400 bg-surface-subtle dark:bg-white/[0.03] cursor-not-allowed"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Section 2: Notification Preferences */}
+          <div className="p-6 space-y-5">
+            <div>
+              <h2 className="text-base font-bold text-gray-900 dark:text-white">
+                Notification Preferences
+              </h2>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                Choose which real-time portal and email alerts you receive.
+              </p>
+            </div>
+
+            <div className="divide-y divide-surface-border dark:divide-white/[0.06]">
+              {prefItems.map((item) => (
+                <div
+                  key={item.key}
+                  className="py-4 first:pt-0 last:pb-0 flex items-center justify-between gap-4"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-gray-900 dark:text-white">
+                      {item.title}
+                    </p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                      {item.desc}
+                    </p>
+                  </div>
+                  <Toggle
+                    checked={Boolean(prefs[item.key])}
+                    onChange={(val) => handlePrefToggle(item.key, val)}
+                    label={item.title}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Footer Action Row */}
+          <div className="px-6 py-4 bg-surface-subtle/50 dark:bg-white/[0.02] flex items-center justify-between gap-3 rounded-b-2xl">
+            <div>
+              {saved ? (
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                  <Check size={14} />
+                  Changes saved
+                </span>
+              ) : (
+                <span className="text-xs text-gray-400 dark:text-gray-500">
+                  Preferences are saved to your account.
+                </span>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-orange-500 hover:bg-orange-600 active:bg-orange-700 text-white text-sm font-semibold shadow-sm transition-colors disabled:opacity-55 disabled:cursor-not-allowed"
+            >
+              {saving && <Loader2 size={14} className="animate-spin" />}
+              <span>{saving ? "Saving…" : "Save Changes"}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 }

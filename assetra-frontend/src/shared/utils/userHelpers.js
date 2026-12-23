@@ -11,6 +11,7 @@ export function getUserDisplayName(user) {
 
 export function getUserAvatar(user) {
   return (
+    user?.pictureUrl ||
     user?.picture ||
     user?.photoURL ||        // Google
     user?.avatar_url ||      // GitHub

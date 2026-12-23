@@ -1,6 +1,7 @@
 import {
   Sun,
   Moon,
+  Bell,
   Search,
   ChevronDown,
   ChevronRight,
@@ -26,6 +27,7 @@ import {
   getUserEmail,
 } from "../../shared/utils/userHelpers";
 import { getAllTickets } from "../../incident/api/ticketApi";
+import axios from "axios";
 
 const QUICK_PAGES = [
   {
@@ -57,6 +59,12 @@ const QUICK_PAGES = [
     section: "Resources",
     href: "/technician/resources",
     icon: BookOpen,
+  },
+  {
+    label: "Notifications",
+    section: "Technician Portal",
+    href: "/technician/notifications",
+    icon: Bell,
   },
   {
     label: "My Profile",
@@ -94,6 +102,9 @@ function getPageMeta(pathname) {
   if (pathname.startsWith("/technician/resources")) {
     return { section: "Resources", title: "View Resources" };
   }
+  if (pathname.startsWith("/technician/notifications")) {
+    return { section: "Technician Portal", title: "Notifications" };
+  }
   if (pathname.startsWith("/technician/account/profile")) {
     return { section: "Account", title: "My Profile" };
   }
@@ -107,11 +118,12 @@ function formatShortId(id) {
 
 export default function TechnicianHeader({ onMenuClick }) {
   const { theme, toggleTheme } = useTheme();
-  const { user, logout } = useAuth();
+  const { user, token, logout } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
 
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [tickets, setTickets] = useState([]);
@@ -143,6 +155,57 @@ export default function TechnicianHeader({ onMenuClick }) {
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [dropdownOpen]);
+
+  // Fetch unread notification count for badge (respecting saved preferences)
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    const API = import.meta.env.VITE_API_BASE_URL || "http://localhost:8082/api";
+
+    const typeToCategory = {
+      BOOKING_APPROVED: "BOOKING",
+      BOOKING_REJECTED: "BOOKING",
+      TICKET_UPDATED: "TICKET",
+      COMMENT_ADDED: "COMMENT",
+    };
+
+    const loadUnread = () => {
+      let prefs = { BOOKING: true, TICKET: true, COMMENT: true };
+      try {
+        const saved = localStorage.getItem(
+          `assetra-notif-prefs-${user?.id ?? "guest"}`
+        );
+        if (saved) prefs = { ...prefs, ...JSON.parse(saved) };
+      } catch {
+        // ignore storage errors
+      }
+
+      axios
+        .get(`${API}/notifications`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        .then((res) => {
+          if (!active || !Array.isArray(res.data)) return;
+          const count = res.data.filter((n) => {
+            const cat = typeToCategory[n.type];
+            return !n.read && (cat ? prefs[cat] !== false : true);
+          }).length;
+          setUnreadCount(count);
+        })
+        .catch(() => {
+          if (active) setUnreadCount(0);
+        });
+    };
+
+    loadUnread();
+    window.addEventListener("assetra-notifications-updated", loadUnread);
+    window.addEventListener("focus", loadUnread);
+    return () => {
+      active = false;
+      window.removeEventListener("assetra-notifications-updated", loadUnread);
+      window.removeEventListener("focus", loadUnread);
+    };
+  }, [token, pathname, user?.id]);
 
   const openSearch = () => {
     setDropdownOpen(false);
@@ -332,6 +395,22 @@ export default function TechnicianHeader({ onMenuClick }) {
           aria-label="Search tickets and pages"
         >
           <Search size={18} />
+        </button>
+
+        {/* Notifications button */}
+        <button
+          type="button"
+          onClick={() => navigate("/technician/notifications")}
+          className="relative p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-surface-muted dark:hover:bg-white/[0.08] hover:text-gray-800 dark:hover:text-gray-200 transition-colors"
+          aria-label="Notifications"
+          title="Notifications"
+        >
+          <Bell size={18} />
+          {unreadCount > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-orange-500 text-white text-[10px] font-bold flex items-center justify-center leading-none ring-2 ring-white dark:ring-gray-900">
+              {unreadCount > 9 ? "9+" : unreadCount}
+            </span>
+          )}
         </button>
 
         {/* Theme toggle */}

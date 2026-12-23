@@ -4,7 +4,9 @@ import com.assetra.incident.dto.*;
 import com.assetra.incident.entity.*;
 import com.assetra.incident.repository.*;
 import com.assetra.notification.service.NotificationService;
+import com.assetra.shared.entity.User;
 import com.assetra.shared.enums.NotificationType;
+import com.assetra.shared.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -23,8 +25,21 @@ public class TicketService {
     private final TicketImageRepository ticketImageRepository;
     private final CommentRepository commentRepository;
     private final NotificationService notificationService;
+    private final UserRepository userRepository;
 
     private final String uploadDir = "uploads/tickets/";
+
+    private void notifySafe(UUID recipientId, NotificationType type,
+                            String message, UUID referenceId, String referenceType) {
+        if (recipientId == null) return;
+        try {
+            notificationService.createNotification(
+                recipientId, type, message, referenceId, referenceType
+            );
+        } catch (Exception ignored) {
+            // Do not fail ticket operations if notification persistence fails
+        }
+    }
 
     public TicketResponseDTO createTicket(TicketRequestDTO dto, UUID userId,
                                           List<MultipartFile> files) throws IOException {
@@ -49,6 +64,25 @@ public class TicketService {
                 saveImage(file, saved);
             }
         }
+
+        // Notify all technicians about the new reported ticket
+        try {
+            List<User> technicians = userRepository.findByRole("TECHNICIAN");
+            for (User tech : technicians) {
+                if (!tech.getId().equals(userId)) {
+                    notifySafe(
+                        tech.getId(),
+                        NotificationType.TICKET_UPDATED,
+                        "New " + saved.getPriority() + " ticket reported: " + saved.getCategory(),
+                        saved.getId(),
+                        "TICKET"
+                    );
+                }
+            }
+        } catch (Exception ignored) {
+            // Do not fail ticket creation if technician lookup fails
+        }
+
         return mapToDTO(saved);
     }
 
@@ -90,13 +124,24 @@ public class TicketService {
         ticket.setAssignedAt(LocalDateTime.now());
         Ticket saved = ticketRepository.save(ticket);
 
-        notificationService.createNotification(
+        notifySafe(
             saved.getUserId(),
             NotificationType.TICKET_UPDATED,
             "Your ticket is now IN_PROGRESS — a technician has been assigned.",
             saved.getId(),
             "TICKET"
         );
+
+        // Notify the assigned technician
+        if (!technicianId.equals(saved.getUserId())) {
+            notifySafe(
+                technicianId,
+                NotificationType.TICKET_UPDATED,
+                "Ticket assigned to you (" + saved.getPriority() + "): " + saved.getCategory(),
+                saved.getId(),
+                "TICKET"
+            );
+        }
 
         return mapToDTO(saved);
     }
@@ -113,13 +158,24 @@ public class TicketService {
         }
         Ticket saved = ticketRepository.save(ticket);
 
-        notificationService.createNotification(
+        notifySafe(
             saved.getUserId(),
             NotificationType.TICKET_UPDATED,
             "Your ticket status has been updated to: " + status,
             saved.getId(),
             "TICKET"
         );
+
+        // Keep assigned technician notified of status updates when distinct from reporter
+        if (saved.getAssignedTo() != null && !saved.getAssignedTo().equals(saved.getUserId())) {
+            notifySafe(
+                saved.getAssignedTo(),
+                NotificationType.TICKET_UPDATED,
+                "Ticket status updated to " + status + ": " + saved.getCategory(),
+                saved.getId(),
+                "TICKET"
+            );
+        }
 
         return mapToDTO(saved);
     }
@@ -136,10 +192,23 @@ public class TicketService {
         CommentResponseDTO saved = mapCommentToDTO(commentRepository.save(comment));
 
         if (!userId.equals(ticket.getUserId())) {
-            notificationService.createNotification(
+            notifySafe(
                 ticket.getUserId(),
                 NotificationType.COMMENT_ADDED,
                 "A new comment was added to your ticket.",
+                ticket.getId(),
+                "TICKET"
+            );
+        }
+
+        // Notify the assigned technician if someone else commented
+        if (ticket.getAssignedTo() != null
+                && !userId.equals(ticket.getAssignedTo())
+                && !ticket.getAssignedTo().equals(ticket.getUserId())) {
+            notifySafe(
+                ticket.getAssignedTo(),
+                NotificationType.COMMENT_ADDED,
+                "New comment on ticket: " + ticket.getCategory(),
                 ticket.getId(),
                 "TICKET"
             );

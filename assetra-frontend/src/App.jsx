@@ -124,6 +124,7 @@ function AppContent() {
           <Route path="tickets/open"        element={<TechnicianOpenTicketsPage />} />
           <Route path="tickets/resolved"    element={<TechnicianResolvedPage />} />
           <Route path="resources"           element={<UserFacilitiesPage />} />
+          <Route path="notifications"       element={<NotificationsPage />} />
           <Route path="account/profile"     element={<ProfilePage />} />
           <Route path="logout"              element={<TechnicianComingSoon />} />
           <Route path="tickets/:id" element={<TicketDetailPage />} />

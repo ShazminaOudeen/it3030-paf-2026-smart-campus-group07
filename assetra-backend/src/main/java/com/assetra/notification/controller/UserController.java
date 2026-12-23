@@ -104,16 +104,18 @@ public class UserController {
         return ResponseEntity.noContent().build();
     }
 
-    // PUT /api/users/{id} — update profile (name and phone)
+    // PUT /api/users/{id} — update profile (name, phone, and pictureUrl)
     // Returns: 200 OK, 400 Bad Request, 404 Not Found
     @PutMapping("/{id}")
     public ResponseEntity<?> updateProfile(@PathVariable UUID id,
                                            @RequestBody Map<String, String> body) {
 
         // 400 Bad Request — nothing to update
-        if (!body.containsKey("name") && !body.containsKey("phone")) {
+        if (!body.containsKey("name")
+                && !body.containsKey("phone")
+                && !body.containsKey("pictureUrl")) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(Map.of("message", "At least name or phone must be provided"));
+                    .body(Map.of("message", "At least name, phone, or pictureUrl must be provided"));
         }
 
         // 404 Not Found — user doesn't exist
@@ -123,22 +125,40 @@ public class UserController {
                     .body(Map.of("message", "User not found"));
         }
 
-        if (body.containsKey("name") && !body.get("name").trim().isEmpty()) {
-            user.setName(body.get("name"));
+        if (body.containsKey("name") && body.get("name") != null && !body.get("name").trim().isEmpty()) {
+            user.setName(body.get("name").trim());
         }
         if (body.containsKey("phone")) {
             user.setPhone(body.get("phone"));
+        }
+        if (body.containsKey("pictureUrl")) {
+            String pic = body.get("pictureUrl");
+            if (pic == null || pic.trim().isEmpty()) {
+                user.setPictureUrl(null);
+            } else if (pic.startsWith("data:image/")
+                    || pic.startsWith("http://")
+                    || pic.startsWith("https://")) {
+                if (pic.length() > 2_000_000) {
+                    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                            .body(Map.of("message", "Profile image is too large"));
+                }
+                user.setPictureUrl(pic);
+            } else {
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                        .body(Map.of("message", "Invalid profile image format"));
+            }
         }
 
         userRepository.save(user);
 
         // 200 OK — return updated user data
         return ResponseEntity.ok(Map.of(
-                "id",    user.getId().toString(),
-                "name",  user.getName(),
-                "email", user.getEmail(),
-                "phone", user.getPhone() != null ? user.getPhone() : "",
-                "role",  user.getRole()
+                "id",         user.getId().toString(),
+                "name",       user.getName(),
+                "email",      user.getEmail(),
+                "phone",      user.getPhone() != null ? user.getPhone() : "",
+                "role",       user.getRole(),
+                "pictureUrl", user.getPictureUrl() != null ? user.getPictureUrl() : ""
         ));
     }
 }
