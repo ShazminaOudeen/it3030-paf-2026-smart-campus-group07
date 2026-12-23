@@ -1,8 +1,10 @@
 import { useEffect, useState, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
+import { useNavigate } from "react-router-dom";
 import {
   Search,
   X,
+  ExternalLink,
   Clock,
   Phone,
   User,
@@ -82,6 +84,7 @@ function getInitials(name, fallback = "U") {
 
 export default function TechnicianAssignedPage() {
   const { user } = useAuth();
+  const navigate = useNavigate();
 
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -693,19 +696,33 @@ export default function TechnicianAssignedPage() {
                 </span>
               </div>
 
-              <button
-                type="button"
-                onClick={closeDrawer}
-                title="Close (Esc)"
-                aria-label="Close ticket drawer"
-                className="p-1.5 rounded-lg border border-surface-border dark:border-white/[0.12]
-                           bg-surface-subtle dark:bg-gray-800 text-gray-700 dark:text-gray-200
-                           hover:bg-red-50 hover:text-red-600 hover:border-red-200
-                           dark:hover:bg-red-500/15 dark:hover:text-red-400 dark:hover:border-red-500/30
-                           transition-colors shrink-0"
-              >
-                <X size={18} />
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate(`/technician/tickets/${selectedTicket.id}`)
+                  }
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-surface-border dark:border-white/[0.12]
+                             bg-surface-subtle dark:bg-gray-800 text-xs font-medium text-gray-700 dark:text-gray-200
+                             hover:border-orange-300 hover:text-orange-600 dark:hover:border-orange-500/40 dark:hover:text-orange-400 transition-colors"
+                >
+                  <span>Expand</span>
+                  <ExternalLink size={12} />
+                </button>
+                <button
+                  type="button"
+                  onClick={closeDrawer}
+                  title="Close (Esc)"
+                  aria-label="Close ticket drawer"
+                  className="p-1.5 rounded-lg border border-surface-border dark:border-white/[0.12]
+                             bg-surface-subtle dark:bg-gray-800 text-gray-700 dark:text-gray-200
+                             hover:bg-red-50 hover:text-red-600 hover:border-red-200
+                             dark:hover:bg-red-500/15 dark:hover:text-red-400 dark:hover:border-red-500/30
+                             transition-colors shrink-0"
+                >
+                  <X size={18} />
+                </button>
+              </div>
             </div>
 
             {/* Drawer Scrollable Body */}
